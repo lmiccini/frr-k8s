@@ -1144,6 +1144,17 @@ func localPrefPrefixListFor(neigID string, localPref int, ipFamily string, prefi
 	}
 }
 
+func srcPrefixListFor(neigID string, srcAddress string, ipFamily string, prefixes []string) frr.SrcPrefixList {
+	return frr.SrcPrefixList{
+		PrefixList: frr.PrefixList{
+			Name:     srcPrefixListName(neigID, srcAddress, ipFamily),
+			Prefixes: sets.New(prefixes...),
+			IPFamily: ipFamily,
+		},
+		SrcAddress: srcAddress,
+	}
+}
+
 func communityComparer(a, b community.BGPCommunity) bool {
 	if a != nil && b != nil {
 		return a.String() == b.String()

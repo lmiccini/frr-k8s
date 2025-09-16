@@ -275,6 +275,7 @@ func toAdvertiseToFRR(neighbor *frr.NeighborConfig, toAdvertise v1beta1.Advertis
 		PrefixesV6:                 make([]string, 0),
 		LocalPrefPrefixesModifiers: make([]frr.LocalPrefPrefixList, 0),
 		CommunityPrefixesModifiers: make([]frr.CommunityPrefixList, 0),
+		SrcPrefixesModifiers:       make([]frr.SrcPrefixList, 0),
 	}
 
 	if neighborHasIPFamily(neighbor, ipfamily.IPv4) {
@@ -288,6 +289,8 @@ func toAdvertiseToFRR(neighbor *frr.NeighborConfig, toAdvertise v1beta1.Advertis
 	localPreferencePrefixLists := map[string]frr.LocalPrefPrefixList{}
 	// map per ip family per community
 	communityPrefixLists := map[string]frr.CommunityPrefixList{}
+	// map per ip family per src address
+	srcPrefixLists := map[string]frr.SrcPrefixList{}
 
 	for _, ipFamily := range neighborIPFamilies {
 		var err error
@@ -297,11 +300,16 @@ func toAdvertiseToFRR(neighbor *frr.NeighborConfig, toAdvertise v1beta1.Advertis
 		}
 		communityPrefixLists, err = prefixesWithCommunityToFRR(communityPrefixLists, neighbor, toAdvertise, ipFamily, prefixesForFamily[ipFamily])
 		if err != nil {
-			return frr.AllowedOut{}, fmt.Errorf("failed to process local pref for neighbor %s, err: %w", neighbor.Name, err)
+			return frr.AllowedOut{}, fmt.Errorf("failed to process community for neighbor %s, err: %w", neighbor.Name, err)
+		}
+		srcPrefixLists, err = prefixesWithSrcToFRR(srcPrefixLists, neighbor, toAdvertise, ipFamily, prefixesForFamily[ipFamily])
+		if err != nil {
+			return frr.AllowedOut{}, fmt.Errorf("failed to process src for neighbor %s, err: %w", neighbor.Name, err)
 		}
 	}
 	res.LocalPrefPrefixesModifiers = sortMap(localPreferencePrefixLists)
 	res.CommunityPrefixesModifiers = sortMap(communityPrefixLists)
+	res.SrcPrefixesModifiers = sortMap(srcPrefixLists)
 
 	return res, nil
 }
@@ -433,6 +441,49 @@ func communityPrefixListKey(comm community.BGPCommunity, frrAddressFamily string
 
 func localPrefPrefixListKey(localPref uint32, frrAddressFamily string) string {
 	return fmt.Sprintf("%d-%s", localPref, frrAddressFamily)
+}
+
+func srcPrefixListKey(srcAddress string, frrAddressFamily string) string {
+	return fmt.Sprintf("%s-%s", srcAddress, frrAddressFamily)
+}
+
+func srcPrefixListName(neighborID string, srcAddress string, ipFamily string) string {
+	return fmt.Sprintf("%s-%s-%s-src-prefixes", neighborID, srcAddress, ipFamily)
+}
+
+func prefixesWithSrcToFRR(toAdd map[string]frr.SrcPrefixList, neighbor *frr.NeighborConfig, toAdvertise v1beta1.Advertise, ipFamily ipfamily.Family, routerPrefixes sets.Set[string]) (map[string]frr.SrcPrefixList, error) {
+	if toAdvertise.Allowed.Src == "" {
+		return toAdd, nil
+	}
+
+	frrFamily := frrIPFamily(ipFamily)
+	key := srcPrefixListKey(toAdvertise.Allowed.Src, frrFamily)
+
+	if _, ok := toAdd[key]; ok {
+		return nil, fmt.Errorf("src address %s is already defined", toAdvertise.Allowed.Src)
+	}
+
+	srcPrefixList := frr.SrcPrefixList{
+		PrefixList: frr.PrefixList{
+			Name:     srcPrefixListName(neighbor.ID(), toAdvertise.Allowed.Src, frrFamily),
+			IPFamily: frrFamily,
+			Prefixes: sets.New[string](),
+		},
+		SrcAddress: toAdvertise.Allowed.Src,
+	}
+
+	// Add all allowed prefixes for this family to the src prefix list
+	for prefix := range routerPrefixes {
+		if routerPrefixes.Has(prefix) {
+			srcPrefixList.Prefixes.Insert(prefix)
+		}
+	}
+
+	if srcPrefixList.Prefixes.Len() > 0 {
+		toAdd[key] = srcPrefixList
+	}
+
+	return toAdd, nil
 }
 
 func toReceiveToFRR(toReceive v1beta1.Receive) (frr.AllowedIn, error) {

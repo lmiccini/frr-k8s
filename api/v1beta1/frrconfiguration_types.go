@@ -265,6 +265,10 @@ type AllowedOutPrefixes struct {
 	// When set to "all", all the prefixes configured on the router will be allowed.
 	// +kubebuilder:default:=filtered
 	Mode AllowMode `json:"mode,omitempty"`
+	// Src is the source IP address to set for advertised prefixes via route-map.
+	// Equivalent to FRR's "set src X.X.X.X" in route-map configuration.
+	// +optional
+	Src string `json:"src,omitempty"`
 }
 
 // LocalPrefPrefixes is a list of prefixes associated to a local preference.

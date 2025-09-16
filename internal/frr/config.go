@@ -121,15 +121,23 @@ type AllowedOut struct {
 	PrefixesV6                 []string
 	LocalPrefPrefixesModifiers []LocalPrefPrefixList
 	CommunityPrefixesModifiers []CommunityPrefixList
+	SrcPrefixesModifiers       []SrcPrefixList
 }
 
 func (a AllowedOut) PrefixLists() []PropertyPrefixList {
-	res := make([]PropertyPrefixList, len(a.LocalPrefPrefixesModifiers)+len(a.CommunityPrefixesModifiers))
-	for i, v := range a.LocalPrefPrefixesModifiers {
-		res[i] = v
+	res := make([]PropertyPrefixList, len(a.LocalPrefPrefixesModifiers)+len(a.CommunityPrefixesModifiers)+len(a.SrcPrefixesModifiers))
+	idx := 0
+	for _, v := range a.LocalPrefPrefixesModifiers {
+		res[idx] = v
+		idx++
 	}
-	for i, v := range a.CommunityPrefixesModifiers {
-		res[i+len(a.LocalPrefPrefixesModifiers)] = v
+	for _, v := range a.CommunityPrefixesModifiers {
+		res[idx] = v
+		idx++
+	}
+	for _, v := range a.SrcPrefixesModifiers {
+		res[idx] = v
+		idx++
 	}
 	sort.Slice(res, func(i, j int) bool {
 		return res[i].PrefixListName() < res[j].PrefixListName()
@@ -171,6 +179,15 @@ type LocalPrefPrefixList struct {
 
 func (pl LocalPrefPrefixList) SetStatement() string {
 	return fmt.Sprintf("set local-preference %d", pl.LocalPref)
+}
+
+type SrcPrefixList struct {
+	PrefixList
+	SrcAddress string
+}
+
+func (pl SrcPrefixList) SetStatement() string {
+	return fmt.Sprintf("set src %s", pl.SrcAddress)
 }
 
 type PropertyPrefixList interface {

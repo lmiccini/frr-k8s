@@ -3129,6 +3129,120 @@ func TestConversion(t *testing.T) {
 			},
 			err: nil,
 		},
+		{
+			name: "Single Router with Neighbor and Source Address",
+			fromK8s: []v1beta1.FRRConfiguration{
+				{
+					Spec: v1beta1.FRRConfigurationSpec{
+						BGP: v1beta1.BGPConfig{
+							Routers: []v1beta1.Router{
+								{
+									ASN: 65040,
+									Neighbors: []v1beta1.Neighbor{
+										{
+											ASN:     65041,
+											Address: "192.0.2.21",
+											ToAdvertise: v1beta1.Advertise{
+												Allowed: v1beta1.AllowedOutPrefixes{
+													Prefixes: []string{"192.0.2.0/24"},
+													Mode:     v1beta1.AllowRestricted,
+													Src:      "99.99.0.7",
+												},
+											},
+										},
+									},
+									Prefixes: []string{"192.0.2.0/24"},
+								},
+							},
+						},
+					},
+				},
+			},
+			expected: &frr.Config{
+				Routers: []*frr.RouterConfig{
+					{
+						MyASN: 65040,
+						Neighbors: []*frr.NeighborConfig{
+							{
+								IPFamily: ipfamily.IPv4,
+								Name:     "65041@192.0.2.21",
+								ASN:      "65041",
+								Addr:     "192.0.2.21",
+								Outgoing: frr.AllowedOut{
+									PrefixesV4:                 []string{"192.0.2.0/24"},
+									PrefixesV6:                 []string{},
+									LocalPrefPrefixesModifiers: []frr.LocalPrefPrefixList{},
+									CommunityPrefixesModifiers: []frr.CommunityPrefixList{},
+									SrcPrefixesModifiers: []frr.SrcPrefixList{
+										srcPrefixListFor("192.0.2.21", "99.99.0.7", "ip", []string{"192.0.2.0/24"}),
+									},
+								},
+							},
+						},
+						IPV4Prefixes: []string{"192.0.2.0/24"},
+					},
+				},
+			},
+			err: nil,
+		},
+		{
+			name: "Source Address with Dual Stack",
+			fromK8s: []v1beta1.FRRConfiguration{
+				{
+					Spec: v1beta1.FRRConfigurationSpec{
+						BGP: v1beta1.BGPConfig{
+							Routers: []v1beta1.Router{
+								{
+									ASN: 65040,
+									Neighbors: []v1beta1.Neighbor{
+										{
+											ASN:                    65041,
+											Address:                "192.0.2.21",
+											DualStackAddressFamily: true,
+											ToAdvertise: v1beta1.Advertise{
+												Allowed: v1beta1.AllowedOutPrefixes{
+													Mode: v1beta1.AllowAll,
+													Src:  "99.99.0.7",
+												},
+											},
+										},
+									},
+									Prefixes: []string{"192.0.2.0/24", "2001:db8::/64"},
+								},
+							},
+						},
+					},
+				},
+			},
+			expected: &frr.Config{
+				Routers: []*frr.RouterConfig{
+					{
+						MyASN: 65040,
+						Neighbors: []*frr.NeighborConfig{
+							{
+								IPFamily: ipfamily.DualStack,
+								Name:     "65041@192.0.2.21",
+								ASN:      "65041",
+								Addr:     "192.0.2.21",
+								Outgoing: frr.AllowedOut{
+									PrefixesV4:                 []string{"192.0.2.0/24"},
+									PrefixesV6:                 []string{"2001:db8::/64"},
+									LocalPrefPrefixesModifiers: []frr.LocalPrefPrefixList{},
+									CommunityPrefixesModifiers: []frr.CommunityPrefixList{},
+									SrcPrefixesModifiers: []frr.SrcPrefixList{
+										srcPrefixListFor("192.0.2.21", "99.99.0.7", "ip", []string{"192.0.2.0/24"}),
+										srcPrefixListFor("192.0.2.21", "99.99.0.7", "ipv6", []string{"2001:db8::/64"}),
+									},
+								},
+							},
+						},
+						IPV4Prefixes: []string{"192.0.2.0/24"},
+						IPV6Prefixes: []string{"2001:db8::/64"},
+					},
+				},
+			},
+			err: nil,
+		},
 	}
 
 	for _, test := range tests {
